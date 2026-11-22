@@ -1,6 +1,7 @@
 # AFU corporativo de Wemox
 
-Asistente local de análisis funcional con Ollama y conversor de historias a Azure DevOps.
+Asistente de análisis funcional con GitHub Copilot SDK, Ollama opcional y conversor de historias a Azure DevOps.
+
 La IA produce borradores para revisión humana; no configura sistemas ni publica por sí sola.
 
 ## Arranque en Windows
@@ -14,7 +15,40 @@ node tools/preview-server.mjs
 Abrir la URL que imprime la terminal. Usa `127.0.0.1:4173` o el siguiente puerto libre.
 Mantener esa terminal abierta. `Ctrl+C` detiene el front.
 
-## Ollama
+## Carga de historias
+
+El conversor puede abrir Markdown, CSV y libros Excel:
+
+- `.md` / `.markdown`: se conserva como contenido Markdown AFU.
+- `.csv`: se convierte en secciones Markdown. Conviene usar columnas como `HU`, `Titulo`,
+  `Como`, `Quiero`, `Para`, `RN asociados`, `CA asociados`, `Dependencias`, `Pendientes`,
+  `Bloqueantes` y `Trazabilidad`, o formato `Campo,Valor`.
+- `.xlsx` / `.xlsm`: se lee la primera hoja y se transforma igual que CSV.
+- `.xls` binario: no se admite; convertir el libro a `.xlsx` o `.csv` antes de cargarlo.
+
+Los formatos tabulares deben representar una sola historia por archivo. Las filas o campos
+ausentes quedan como advertencias y no se crean datos inventados.
+
+## GitHub Copilot
+
+El proyecto usa el SDK oficial `@github/copilot-sdk`; no usa el PAT de Azure ni una API key.
+El Copilot CLI está instalado en el perfil local; si la interfaz indica que falta iniciar sesión,
+abre otra terminal PowerShell y ejecuta:
+
+```powershell
+& "$env:LOCALAPPDATA\GitHubCopilotCLI\copilot.exe" login --device-code
+```
+
+Completa el flujo de GitHub CLI en tu equipo sin compartir códigos en el chat. Después detén y
+reinicia el servidor para que el SDK recoja la sesión; abre la URL impresa y pulsa
+**Actualizar modelos**. El uso depende de tu licencia, la política de la organización y la
+disponibilidad de modelos en Copilot.
+
+Las sesiones usan modo `empty`, no habilitan herramientas, MCP, skills ni subagentes; desactivan
+telemetría de sesión y eliminan cada sesión temporal tras la respuesta. Los prompts sí se envían
+al servicio de Copilot. Usa solo información permitida por la política de Wemox.
+
+## Ollama local
 
 Ollama debe estar instalado y activo en `http://127.0.0.1:11434`.
 Instalador oficial: <https://ollama.com/download/windows>.
@@ -29,7 +63,8 @@ Si `ollama` no se reconoce en una terminal ya abierta:
 & "$env:LOCALAPPDATA\Programs\Ollama\ollama.exe" pull qwen2.5:0.5b
 ```
 
-La vista Asistente permite actualizar y elegir los modelos descargados. El modelo de 0,5B
+El selector permite usar Ollama como alternativa local. La vista Asistente permite actualizar y
+elegir modelos descargados. El modelo de 0,5B
 es el predeterminado por su menor consumo, pero puede seguir peor las instrucciones.
 El modelo `qwen2.5:1.5b` también puede descargarse para probar mejor calidad cuando haya memoria
 disponible. En este equipo de aproximadamente 6 GB se observó muy poca memoria libre durante
@@ -47,6 +82,7 @@ consultas consecutivas y luego puede liberarse.
 - Cambiar contexto limpia conversación y borrador después de una confirmación. Los datos
   permanecen en memoria de la página, no se guardan en almacenamiento del navegador.
 - Conversar con datos sintéticos. No ingresar datos personales, productivos, secretos ni PAT.
+- Elegir GitHub Copilot para usar la cuenta autorizada; elegir Ollama para procesar solo localmente.
 - Revisar el borrador y elegir **Llevar respuesta al conversor**. Esa acción no publica nada.
 - La conversación admite hasta 20 mensajes. Se envía el historial reciente hasta un presupuesto
   de 12000 caracteres; los mensajes más antiguos pueden quedar fuera del contexto del modelo.
@@ -71,6 +107,7 @@ en el front. La IA no tiene acceso al PAT ni herramientas para operar en Azure.
 ## Pruebas locales
 
 ```powershell
+node --test tools/copilot-ai.test.mjs
 node --test tools/local-ai.test.mjs
 node tools/to-ado.mjs prueba-hu.md
 ```

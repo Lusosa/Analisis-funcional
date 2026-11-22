@@ -3,6 +3,7 @@ const contextConfirmed = document.querySelector('#context-confirmed');
 const contextSummary = document.querySelector('#context-summary');
 const clientInput = document.querySelector('#context-client');
 const projectInput = document.querySelector('#context-project');
+const providerSelect = document.querySelector('#ai-provider');
 const modelSelect = document.querySelector('#ai-model');
 const chatInput = document.querySelector('#chat-input');
 const chatSend = document.querySelector('#chat-send');
@@ -115,19 +116,30 @@ document.querySelector('#change-context').addEventListener('click', () => {
 });
 
 async function refreshModels() {
-  document.querySelector('#ai-status').textContent = 'Comprobando Ollama…';
+  const copilotProvider = providerSelect.value === 'copilot';
+  document.querySelector('#ai-status').textContent = copilotProvider
+    ? 'Comprobando GitHub Copilot…'
+    : 'Comprobando Ollama…';
   try {
-    const response = await fetch('/api/ai/status');
+    const response = await fetch(copilotProvider ? '/api/copilot/status' : '/api/ai/status');
     if (!response.ok) throw new Error('server');
     const status = await response.json();
-    modelsAvailable = status.available && status.models.length > 0;
+    const rawModels = Array.isArray(status.models) ? status.models : [];
+    const options = rawModels.map((model) => typeof model === 'string'
+      ? { id: model, name: model }
+      : model);
+    modelsAvailable = status.available && (!copilotProvider || status.authenticated) && options.length > 0;
     modelSelect.replaceChildren();
-    for (const model of status.models) modelSelect.add(new Option(model, model));
-    if (status.models.includes(status.defaultModel)) modelSelect.value = status.defaultModel;
+    for (const model of options) modelSelect.add(new Option(model.name, model.id));
+    if (rawModels.includes(status.defaultModel)) modelSelect.value = status.defaultModel;
+    if (options.some((model) => model.id === status.defaultModel)) modelSelect.value = status.defaultModel;
     if (!modelsAvailable) modelSelect.add(new Option('Sin modelos disponibles', ''));
-    document.querySelector('#ai-status').textContent = !status.available
-      ? 'Ollama no está disponible'
-      : modelsAvailable ? 'Ollama conectado' : 'Ollama activo, sin modelo descargado';
+    document.querySelector('#ai-status').textContent = copilotProvider
+      ? !status.available ? 'Copilot CLI no está disponible'
+        : !status.authenticated ? `Falta iniciar sesión. Ejecutá: ${status.loginCommand ?? 'copilot login --device-code'}`
+          : status.status ?? 'GitHub Copilot conectado'
+      : !status.available ? 'Ollama no está disponible'
+        : modelsAvailable ? 'Ollama conectado' : 'Ollama activo, sin modelo descargado';
   } catch {
     modelsAvailable = false;
     document.querySelector('#ai-status').textContent = 'Servidor local no disponible';
@@ -136,6 +148,7 @@ async function refreshModels() {
 }
 
 document.querySelector('#refresh-models').addEventListener('click', refreshModels);
+providerSelect.addEventListener('change', refreshModels);
 
 document.querySelector('#chat-form').addEventListener('submit', async (event) => {
   event.preventDefault();
@@ -152,7 +165,10 @@ document.querySelector('#chat-form').addEventListener('submit', async (event) =>
   let timedOut = false;
   const started = Date.now();
   const progressTimer = setInterval(() => {
-    if (version === contextVersion) chatStatus.textContent = `Generando borrador local… ${Math.floor((Date.now() - started) / 1000)} s. Podés cancelar la generación.`;
+    if (version === contextVersion) {
+      const provider = providerSelect.value === 'copilot' ? 'Copilot' : 'Ollama local';
+      chatStatus.textContent = `Generando con ${provider}… ${Math.floor((Date.now() - started) / 1000)} s. Podés cancelar la generación.`;
+    }
   }, 1000);
   const deadline = setTimeout(() => {
     timedOut = true;
@@ -160,9 +176,12 @@ document.querySelector('#chat-form').addEventListener('submit', async (event) =>
   }, 100000);
   busy = true;
   updateControls();
-  chatStatus.textContent = 'Generando borrador local. Usá solo datos sintéticos; no incluyas secretos ni datos personales.';
+  chatStatus.textContent = providerSelect.value === 'copilot'
+    ? 'Enviando al servicio de Copilot. Usá solo información autorizada; no incluyas secretos.'
+    : 'Generando localmente con Ollama. Usá datos sintéticos; no incluyas secretos ni datos personales.';
   try {
-    const response = await fetch('/api/ai/chat', {
+    const endpoint = providerSelect.value === 'copilot' ? '/api/copilot/chat' : '/api/ai/chat';
+    const response = await fetch(endpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       signal: controller.signal,

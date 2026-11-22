@@ -380,7 +380,7 @@
 <body>
   <header class="topbar">
     <div class="brand"><span class="brand-mark" aria-hidden="true">A</span><span>WEMOX / AFU</span></div>
-    <div class="local-state">Procesamiento local</div>
+    <div class="local-state">Proveedor del asistente</div>
   </header>
 
   <main>
@@ -426,11 +426,17 @@
 
     <section id="assistant-view" role="tabpanel" aria-labelledby="assistant-tab">
       <div class="chat-controls">
-        <label for="ai-model">Modelo local</label>
+        <label for="ai-provider">Proveedor</label>
+        <select id="ai-provider">
+          <option value="copilot" selected>GitHub Copilot</option>
+          <option value="ollama">Ollama local</option>
+        </select>
+        <label for="ai-model">Modelo</label>
         <select id="ai-model" disabled><option>Sin modelos disponibles</option></select>
         <button class="button" id="refresh-models" type="button">Actualizar modelos</button>
-        <span id="ai-status" role="status">Comprobando Ollama…</span>
+        <span id="ai-status" role="status">Comprobando GitHub Copilot…</span>
       </div>
+      <p class="message" id="provider-notice">GitHub Copilot procesa el texto en el servicio de Copilot según la política aprobada. Ollama procesa el texto localmente.</p>
       <div class="chat-log" id="chat-log" role="log" aria-label="Conversación con AFU" aria-live="polite"></div>
       <form id="chat-form">
         <label for="chat-input">Consulta del analista</label>
@@ -459,11 +465,11 @@
           </label>
         </div>
         <div class="editor-wrap" id="drop-zone">
-          <textarea id="source" aria-label="Contenido Markdown de la historia" spellcheck="false" placeholder="Pegá aquí una historia AFU en Markdown o abrí un archivo .md..."></textarea>
+          <textarea id="source" aria-label="Contenido Markdown de la historia" spellcheck="false" placeholder="Pegá aquí una historia AFU o abrí un archivo .md, .csv, .xlsx o .xlsm..."></textarea>
         </div>
         <div class="actions">
-          <label class="button" for="file-picker">Abrir archivo .md</label>
-          <input class="file-input" id="file-picker" type="file" accept=".md,.markdown,text/markdown,text/plain">
+          <label class="button" for="file-picker">Abrir .md, .csv o Excel</label>
+          <input class="file-input" id="file-picker" type="file" accept=".md,.markdown,.csv,.xlsx,.xls,.xlsm,text/markdown,text/plain,text/csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
           <button class="button button-quiet" id="example-button" type="button">Cargar HU de ejemplo</button>
           <button class="button button-primary" id="convert-button" type="button">Convertir historia</button>
         </div>
@@ -585,17 +591,59 @@
       }
     }
 
+    async function fileToBase64(file) {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      let binary = '';
+      const chunkSize = 0x8000;
+      for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+        binary += String.fromCharCode(...bytes.subarray(offset, offset + chunkSize));
+      }
+      return btoa(binary);
+    }
+
     async function loadFile(file) {
       if (!file) return;
-      if (!/\.md(?:own)?$/i.test(file.name) && file.type !== 'text/plain' && file.type !== 'text/markdown') {
-        setInputMessage('Elegí un archivo Markdown (.md).', 'error');
+      if (!/\.(?:md|markdown|csv|xlsx|xls|xlsm)$/i.test(file.name)) {
+        setInputMessage('Elegí un archivo .md, .csv, .xls, .xlsx o .xlsm.', 'error');
         return;
       }
-      source.value = await file.text();
-      currentFileName = file.name;
-      inputMeta.textContent = `${source.value.split(/\r?\n/).length} líneas`;
-      setInputMessage(`Archivo cargado: ${file.name}`);
-      await convertStory();
+
+      const lowerName = file.name.toLowerCase();
+      try {
+        if (/\.(?:md|markdown)$/i.test(lowerName)) {
+          source.value = await file.text();
+        } else if (/\.csv$/i.test(lowerName)) {
+          const response = await fetch('/api/import-file', {
+            method: 'POST',
+            cache: 'no-store',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ name: file.name, data: await file.text(), encoding: 'text' }),
+          });
+          const contentType = response.headers.get('content-type') ?? '';
+          if (!contentType.includes('application/json')) throw new Error('El servidor devolvió una página HTML. Verificá que estés usando la instancia AFU indicada por la terminal en lugar de una URL anterior.');
+          const payload = await response.json();
+          if (!response.ok) throw new Error(payload.error || 'No se pudo leer el CSV.');
+          source.value = payload.markdown;
+        } else {
+          const response = await fetch('/api/import-file', {
+            method: 'POST',
+            cache: 'no-store',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ name: file.name, data: await fileToBase64(file), encoding: 'base64' }),
+          });
+          const contentType = response.headers.get('content-type') ?? '';
+          if (!contentType.includes('application/json')) throw new Error('El servidor devolvió una página HTML. Verificá que estés usando la instancia AFU indicada por la terminal.');
+          const payload = await response.json();
+          if (!response.ok) throw new Error(payload.error || 'No se pudo leer el libro Excel.');
+          source.value = payload.markdown;
+        }
+        currentFileName = file.name;
+        inputMeta.textContent = `${source.value.split(/\r?\n/).length} líneas`;
+        setInputMessage(`Archivo cargado: ${file.name}`);
+        await convertStory();
+      } catch (error) {
+        setInputMessage(error.message || 'No se pudo importar el archivo.', 'error');
+      }
     }
 
     document.querySelector('#convert-button').addEventListener('click', convertStory);

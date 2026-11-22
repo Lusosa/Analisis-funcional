@@ -5,13 +5,15 @@ import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { inflateRawSync } from 'node:zlib';
 import { convert } from './to-ado.mjs';
 import { chat, defaultModel, getModels, validateChat } from './local-ai.mjs';
+import { copilotChat, getCopilotStatus } from './copilot-ai.mjs';
 
 const projectDirectory = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const host = '127.0.0.1';
 const port = Number(process.env.PORT) || 4173;
-const maxBodyBytes = 1_000_000;
+const maxBodyBytes = 10_000_000;
 const adoOrganization = process.env.AZDO_ORG || 'CEDIConsulting';
 const adoProject = process.env.AZDO_PROJECT || 'Pruebas Github';
 const adoWorkItemType = process.env.AZDO_WORK_ITEM_TYPE || 'Product Backlog Item';
@@ -37,6 +39,246 @@ async function readRequestBody(request) {
     }
   }
   return body;
+}
+
+function normalizeImportField(value) {
+  return String(value ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+function parseCsvRows(text) {
+  const rows = [];
+  let row = [];
+  let cell = '';
+  let quoted = false;
+  for (let index = 0; index < text.length; index += 1) {
+    const char = text[index];
+    if (char === '"') {
+      if (quoted && text[index + 1] === '"') {
+        cell += '"';
+        index += 1;
+      } else {
+        quoted = !quoted;
+      }
+    } else if (char === ',' && !quoted) {
+      row.push(cell);
+      cell = '';
+    } else if ((char === '\n' || char === '\r') && !quoted) {
+      if (char === '\r' && text[index + 1] === '\n') index += 1;
+      row.push(cell);
+      if (row.some((value) => value.trim())) rows.push(row);
+      row = [];
+      cell = '';
+    } else {
+      cell += char;
+    }
+  }
+  row.push(cell);
+  if (row.some((value) => value.trim())) rows.push(row);
+  return rows;
+}
+
+function findValue(row, headers, aliases) {
+  const names = aliases.map(normalizeImportField);
+  for (let index = 0; index < headers.length; index += 1) {
+    if (names.includes(normalizeImportField(headers[index]))) return String(row[index] ?? '').trim();
+  }
+  return '';
+}
+
+function readZipEntries(buffer) {
+  const entries = new Map();
+  let eocdOffset = -1;
+  for (let index = buffer.length - 22; index >= 0; index -= 1) {
+    if (buffer.readUInt32LE(index) === 0x06054b50) {
+      eocdOffset = index;
+      break;
+    }
+  }
+  if (eocdOffset < 0) throw new Error('El archivo Excel no tiene un contenedor ZIP válido.');
+
+  const centralSize = buffer.readUInt32LE(eocdOffset + 12);
+  const centralOffset = buffer.readUInt32LE(eocdOffset + 16);
+  let offset = centralOffset;
+  const end = centralOffset + centralSize;
+  while (offset < end) {
+    if (buffer.readUInt32LE(offset) !== 0x02014b50) break;
+    const method = buffer.readUInt16LE(offset + 10);
+    const compressedSize = buffer.readUInt32LE(offset + 20);
+    const uncompressedSize = buffer.readUInt32LE(offset + 24);
+    const nameLength = buffer.readUInt16LE(offset + 28);
+    const extraLength = buffer.readUInt16LE(offset + 30);
+    const commentLength = buffer.readUInt16LE(offset + 32);
+    const localOffset = buffer.readUInt32LE(offset + 42);
+    const name = buffer.toString('utf8', offset + 46, offset + 46 + nameLength);
+
+    const localNameLength = buffer.readUInt16LE(localOffset + 26);
+    const localExtraLength = buffer.readUInt16LE(localOffset + 28);
+    const dataStart = localOffset + 30 + localNameLength + localExtraLength;
+    const compressed = buffer.subarray(dataStart, dataStart + compressedSize);
+    let data;
+    if (method === 0) data = Buffer.from(compressed);
+    else if (method === 8) data = inflateRawSync(compressed);
+    else throw new Error('El archivo Excel usa una compresión no soportada.');
+    if (data.length !== uncompressedSize) {
+      data = data.subarray(0, uncompressedSize);
+    }
+    entries.set(name.replace(/\\/g, '/'), data);
+    offset = offset + 46 + nameLength + extraLength + commentLength;
+  }
+  return entries;
+}
+
+function decodeXmlEntities(text) {
+  return text
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&amp;/g, '&')
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'");
+}
+
+function columnIndex(reference) {
+  const letters = (reference.match(/[A-Z]+/i)?.[0] ?? 'A').toUpperCase();
+  let index = 0;
+  for (const char of letters) index = index * 26 + (char.charCodeAt(0) - 64);
+  return index - 1;
+}
+
+function readXlsxRows(buffer) {
+  const entries = readZipEntries(buffer);
+  const worksheetEntry = [...entries.keys()].find((name) => /^xl\/worksheets\/sheet\d+\.xml$/i.test(name));
+  if (!worksheetEntry) throw new Error('El libro Excel no contiene una hoja visible.');
+
+  const sharedStrings = [];
+  const sharedEntry = entries.get('xl/sharedStrings.xml');
+  if (sharedEntry) {
+    const xml = sharedEntry.toString('utf8');
+    for (const item of xml.matchAll(/<si(?:\s[^>]*)?>([\s\S]*?)<\/si>/gi)) {
+      const text = [...item[1].matchAll(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/gi)]
+        .map((match) => decodeXmlEntities(match[1]))
+        .join('');
+      sharedStrings.push(text);
+    }
+  }
+
+  const xml = entries.get(worksheetEntry).toString('utf8');
+  const rows = [];
+  for (const rowMatch of xml.matchAll(/<row\b[^>]*>([\s\S]*?)<\/row>/gi)) {
+    const row = [];
+    for (const cellMatch of rowMatch[1].matchAll(/<c\b([^>]*)>([\s\S]*?)<\/c>/gi)) {
+      const attributes = cellMatch[1];
+      const body = cellMatch[2];
+      const reference = attributes.match(/\br="([A-Z]+)\d*"/i)?.[1];
+      const index = reference ? columnIndex(reference) : row.length;
+      let value = '';
+      if (/\bt="s"/i.test(attributes)) {
+        const valueMatch = body.match(/<v>([\s\S]*?)<\/v>/i);
+        if (valueMatch) value = sharedStrings[Number(valueMatch[1])] ?? '';
+      } else if (/\bt="inlineStr"/i.test(attributes)) {
+        const inlineMatch = body.match(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/i);
+        value = inlineMatch ? decodeXmlEntities(inlineMatch[1]) : '';
+      } else {
+        const valueMatch = body.match(/<v>([\s\S]*?)<\/v>/i);
+        value = valueMatch ? decodeXmlEntities(valueMatch[1]) : '';
+      }
+      row[index] = value;
+    }
+    if (row.some((value) => String(value ?? '').trim())) rows.push(row);
+  }
+  if (!rows.length) throw new Error('La hoja seleccionada no contiene filas con datos.');
+  return rows;
+}
+
+function appendSection(markdownLines, title, value) {
+  const text = String(value ?? '').trim();
+  if (!text) return;
+  markdownLines.push('', `# ${title}`, text);
+}
+
+function tabularToMarkdown(rows) {
+  if (!rows.length) throw new Error('El archivo no contiene filas.');
+
+  const first = rows[0].map((value) => String(value ?? '').trim());
+  const firstNormalized = first.map(normalizeImportField);
+  const keyValueHeaders = firstNormalized.includes('campo') || firstNormalized.includes('field')
+    ? firstNormalized.includes('valor') || firstNormalized.includes('value')
+    : false;
+
+  if (keyValueHeaders) {
+    const fieldIndex = firstNormalized.findIndex((value) => value === 'campo' || value === 'field');
+    const valueIndex = firstNormalized.findIndex((value) => value === 'valor' || value === 'value');
+    if (fieldIndex >= 0 && valueIndex >= 0) {
+      const sections = new Map();
+      for (const row of rows.slice(1)) {
+        const field = normalizeImportField(row[fieldIndex]);
+        const value = String(row[valueIndex] ?? '').trim();
+        if (field && value) sections.set(field, value);
+      }
+      const lines = [];
+      const hu = sections.get('hu') || sections.get('id') || sections.get('identificador') || sections.get('codigo hu');
+      const title = sections.get('titulo') || sections.get('title');
+      if (hu) appendSection(lines, 'Identificación', hu);
+      if (title) appendSection(lines, 'Título', title);
+      const como = sections.get('como');
+      const quiero = sections.get('quiero');
+      const para = sections.get('para');
+      if (como || quiero || para) {
+        const story = [como ? `**Como** ${como}` : '', quiero ? `**Quiero** ${quiero}` : '', para ? `**Para** ${para}` : ''].filter(Boolean).join('\n\n');
+        appendSection(lines, 'Historia', story);
+      }
+      appendSection(lines, 'Descripción funcional', sections.get('descripcion funcional') || sections.get('descripcion') || sections.get('description'));
+      appendSection(lines, 'Alcance', sections.get('alcance') || sections.get('scope'));
+      appendSection(lines, 'Reglas de negocio', sections.get('reglas de negocio') || sections.get('reglas'));
+      appendSection(lines, 'RN asociados', sections.get('rn asociados') || sections.get('rn') || sections.get('requisitos'));
+      appendSection(lines, 'CA asociados', sections.get('ca asociados') || sections.get('ca') || sections.get('criterios de aceptacion'));
+      appendSection(lines, 'Dependencias', sections.get('dependencias'));
+      appendSection(lines, 'Pendientes', sections.get('pendientes'));
+      appendSection(lines, 'Bloqueantes', sections.get('bloqueantes'));
+      appendSection(lines, 'Trazabilidad', sections.get('trazabilidad'));
+      if (lines.length) return lines.join('\n').trim() + '\n';
+    }
+  }
+
+  const headers = first;
+  const knownHeader = headers.some((header) => normalizeImportField(header));
+  if (knownHeader && rows.length > 1) {
+    const lines = [];
+    const row = rows[1];
+    const hu = findValue(row, headers, ['HU', 'HU-XX', 'Identificador', 'Código HU']);
+    const title = findValue(row, headers, ['Título', 'Title']);
+    if (hu) appendSection(lines, 'Identificación', hu);
+    if (title) appendSection(lines, 'Título', title);
+
+    const como = findValue(row, headers, ['Como']);
+    const quiero = findValue(row, headers, ['Quiero']);
+    const para = findValue(row, headers, ['Para']);
+    if (como || quiero || para) {
+      const story = [como ? `**Como** ${como}` : '', quiero ? `**Quiero** ${quiero}` : '', para ? `**Para** ${para}` : ''].filter(Boolean).join('\n\n');
+      appendSection(lines, 'Historia', story);
+    }
+    appendSection(lines, 'Descripción funcional', findValue(row, headers, ['Descripción funcional', 'Descripción', 'Description']));
+    appendSection(lines, 'Alcance', findValue(row, headers, ['Alcance', 'Scope']));
+    appendSection(lines, 'Reglas de negocio', findValue(row, headers, ['Reglas de negocio', 'Reglas']));
+    appendSection(lines, 'RN asociados', findValue(row, headers, ['RN asociados', 'RN', 'Requisitos']));
+    appendSection(lines, 'CA asociados', findValue(row, headers, ['CA asociados', 'CA', 'Criterios de aceptación']));
+    appendSection(lines, 'Dependencias', findValue(row, headers, ['Dependencias']));
+    appendSection(lines, 'Pendientes', findValue(row, headers, ['Pendientes']));
+    appendSection(lines, 'Bloqueantes', findValue(row, headers, ['Bloqueantes']));
+    appendSection(lines, 'Trazabilidad', findValue(row, headers, ['Trazabilidad']));
+
+    if (lines.length) return lines.join('\n').trim() + '\n';
+  }
+
+  const markdownLines = ['# Contenido importado'];
+  for (const dataRow of rows) {
+    markdownLines.push('| ' + dataRow.map((value) => String(value ?? '').replace(/\|/g, '\\|')).join(' | ') + ' |');
+  }
+  return markdownLines.join('\n') + '\n';
 }
 
 function toAdoHtml(text) {
@@ -65,6 +307,114 @@ const server = createServer(async (request, response) => {
         send(response, 200, 'application/json; charset=utf-8', JSON.stringify({
           available: false, models: [], defaultModel,
         }));
+      }
+      return;
+    }
+
+    if (request.method === 'GET' && url.pathname === '/api/copilot/status') {
+      try {
+        send(response, 200, 'application/json; charset=utf-8', JSON.stringify(await getCopilotStatus()));
+      } catch {
+        send(response, 200, 'application/json; charset=utf-8', JSON.stringify({
+          available: false, authenticated: false, models: [], status: 'No se pudo iniciar Copilot CLI.',
+        }));
+      }
+      return;
+    }
+
+    if (request.method === 'POST' && url.pathname === '/api/copilot/chat') {
+      const expectedOrigin = `http://${request.headers.host}`;
+      if (!/^127\.0\.0\.1:\d+$/.test(request.headers.host ?? '')
+        || request.headers.origin !== expectedOrigin
+        || !request.headers['content-type']?.startsWith('application/json')) {
+        send(response, 403, 'application/json; charset=utf-8', JSON.stringify({ error: 'Solicitud local no autorizada.' }));
+        return;
+      }
+      const payload = JSON.parse(await readRequestBody(request));
+      try {
+        validateChat(payload);
+      } catch (error) {
+        send(response, 400, 'application/json; charset=utf-8', JSON.stringify({ error: error.message }));
+        return;
+      }
+      if (generatingAnswer) {
+        send(response, 429, 'application/json; charset=utf-8', JSON.stringify({
+          error: 'Hay otra respuesta en generación. Volvé a intentar cuando termine.',
+        }));
+        return;
+      }
+      generatingAnswer = true;
+      const controller = new AbortController();
+      const onClose = () => {
+        if (!response.writableEnded) controller.abort();
+      };
+      response.once('close', onClose);
+      try {
+        const answer = await copilotChat(payload, controller.signal);
+        if (!response.destroyed) send(response, 200, 'application/json; charset=utf-8', JSON.stringify(answer));
+      } catch (error) {
+        if (!response.destroyed) send(response, 503, 'application/json; charset=utf-8', JSON.stringify({
+          error: error.message?.includes('copilot login')
+            ? error.message
+            : 'No se pudo generar la respuesta con Copilot. Revisá que el CLI esté autenticado, la conexión y la disponibilidad de tu plan.',
+        }));
+      } finally {
+        response.removeListener('close', onClose);
+        generatingAnswer = false;
+      }
+      return;
+    }
+
+    if (request.method === 'GET' && url.pathname === '/api/copilot/status') {
+      try {
+        send(response, 200, 'application/json; charset=utf-8', JSON.stringify(await getCopilotStatus()));
+      } catch {
+        send(response, 200, 'application/json; charset=utf-8', JSON.stringify({
+          available: false, authenticated: false, models: [], status: 'No se pudo iniciar Copilot CLI.',
+        }));
+      }
+      return;
+    }
+
+    if (request.method === 'POST' && url.pathname === '/api/copilot/chat') {
+      const expectedOrigin = `http://${request.headers.host}`;
+      if (!/^127\.0\.0\.1:\d+$/.test(request.headers.host ?? '')
+        || request.headers.origin !== expectedOrigin
+        || !request.headers['content-type']?.startsWith('application/json')) {
+        send(response, 403, 'application/json; charset=utf-8', JSON.stringify({ error: 'Solicitud local no autorizada.' }));
+        return;
+      }
+      const payload = JSON.parse(await readRequestBody(request));
+      try {
+        validateChat(payload);
+      } catch (error) {
+        send(response, 400, 'application/json; charset=utf-8', JSON.stringify({ error: error.message }));
+        return;
+      }
+      if (generatingAnswer) {
+        send(response, 429, 'application/json; charset=utf-8', JSON.stringify({
+          error: 'Hay otra respuesta en generación. Volvé a intentar cuando termine.',
+        }));
+        return;
+      }
+      generatingAnswer = true;
+      const controller = new AbortController();
+      const onClose = () => {
+        if (!response.writableEnded) controller.abort();
+      };
+      response.once('close', onClose);
+      try {
+        const answer = await copilotChat(payload, controller.signal);
+        if (!response.destroyed) send(response, 200, 'application/json; charset=utf-8', JSON.stringify(answer));
+      } catch (error) {
+        if (!response.destroyed) send(response, 503, 'application/json; charset=utf-8', JSON.stringify({
+          error: error.message?.includes('copilot login')
+            ? error.message
+            : 'No se pudo generar la respuesta con Copilot. Revisá la autenticación del CLI y la disponibilidad de tu plan.',
+        }));
+      } finally {
+        response.removeListener('close', onClose);
+        generatingAnswer = false;
       }
       return;
     }
@@ -121,6 +471,38 @@ const server = createServer(async (request, response) => {
     if (request.method === 'GET' && url.pathname === '/api/example') {
       const example = await readFile(resolve(projectDirectory, 'prueba-hu.md'));
       send(response, 200, 'text/markdown; charset=utf-8', example);
+      return;
+    }
+
+    if (request.method === 'POST' && url.pathname === '/api/import-file') {
+      const body = await readRequestBody(request);
+      const payload = JSON.parse(body);
+      if (typeof payload.name !== 'string' || typeof payload.data !== 'string') {
+        send(response, 400, 'application/json; charset=utf-8', JSON.stringify({ error: 'Se requiere nombre y contenido del archivo.' }));
+        return;
+      }
+
+      const name = payload.name.toLowerCase();
+      let rows;
+      try {
+        if (name.endsWith('.csv')) {
+          const csvText = payload.encoding === 'base64'
+            ? Buffer.from(payload.data, 'base64').toString('utf8')
+            : payload.data;
+          rows = parseCsvRows(csvText);
+        } else if (name.endsWith('.xlsx') || name.endsWith('.xlsm')) {
+          rows = readXlsxRows(Buffer.from(payload.data, 'base64'));
+        } else if (name.endsWith('.xls')) {
+          throw new Error('Formato .xls binario no soportado. Convertí el archivo a .xlsx o .csv.');
+        } else {
+          send(response, 415, 'application/json; charset=utf-8', JSON.stringify({ error: 'Formato no soportado. Usá .csv, .xls, .xlsx o .xlsm.' }));
+          return;
+        }
+        const markdown = tabularToMarkdown(rows);
+        send(response, 200, 'application/json; charset=utf-8', JSON.stringify({ markdown, name: payload.name }));
+      } catch (error) {
+        send(response, 422, 'application/json; charset=utf-8', JSON.stringify({ error: error.message || 'No se pudo leer el archivo tabular.' }));
+      }
       return;
     }
 
