@@ -8,16 +8,16 @@
   <style>
     :root {
       color-scheme: light;
-      --ink: #202c29;
-      --muted: #64716c;
-      --forest: #173b34;
-      --forest-light: #28574d;
-      --lime: #d9e76a;
+      --ink: #1e3430;
+      --muted: #637a73;
+      --forest: #143e37;
+      --forest-light: #287264;
+      --lime: #d6ef9a;
       --coral: #d56b55;
-      --paper: #f4f3ed;
-      --white: #fffefa;
-      --line: #d9ddd4;
-      --soft-green: #e9eee4;
+      --paper: #f2f6f2;
+      --white: #ffffff;
+      --line: #dce8df;
+      --soft-green: #eaf4ed;
       --error: #a63c2d;
       --mono: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
       --sans: "Segoe UI", "Aptos", sans-serif;
@@ -31,22 +31,21 @@
       margin: 0;
       color: var(--ink);
       background-color: var(--paper);
-      background-image: radial-gradient(#a6b1a51f 0.7px, transparent 0.7px);
-      background-size: 13px 13px;
+      background-image: radial-gradient(ellipse at 85% 0%, #d9ede2 0%, transparent 42%);
       font-family: var(--sans);
     }
 
     button, textarea { font: inherit; }
 
     .topbar {
-      min-height: 64px;
+      min-height: 70px;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 0 5vw;
+      padding: 0 max(4vw, calc((100vw - 1320px) / 2));
       color: #f8f8ed;
-      background: var(--forest);
-      border-bottom: 4px solid var(--lime);
+      background: linear-gradient(110deg, #123b35, #245e50);
+      box-shadow: 0 4px 24px #143e371c;
     }
 
     .brand {
@@ -59,15 +58,14 @@
     }
 
     .brand-mark {
-      width: 29px;
-      height: 29px;
+      width: 36px;
+      height: 36px;
       display: grid;
       place-items: center;
       color: var(--forest);
       background: var(--lime);
-      border-radius: 4px;
-      font-family: Georgia, serif;
-      font-size: 17px;
+      border-radius: 11px;
+      font-size: 18px;
       font-weight: 700;
       letter-spacing: 0;
     }
@@ -89,23 +87,22 @@
     }
 
     main {
-      width: min(1440px, 92vw);
+      width: min(1320px, 92vw);
       margin: 0 auto;
-      padding: 38px 0 28px;
+      padding: 42px 0 28px;
     }
 
     .intro {
       display: flex;
-      align-items: end;
+      align-items: center;
       justify-content: space-between;
       gap: 24px;
-      padding-bottom: 24px;
-      border-bottom: 1px solid #c7cec4;
+      padding-bottom: 28px;
     }
 
     .eyebrow {
       margin: 0 0 9px;
-      color: #507166;
+      color: #388170;
       font-size: 11px;
       font-weight: 700;
       letter-spacing: .12em;
@@ -115,28 +112,39 @@
     h1 {
       margin: 0;
       color: var(--forest);
-      font-family: Georgia, "Times New Roman", serif;
-      font-size: 38px;
-      font-weight: 400;
-      line-height: 1.08;
+      font-size: clamp(30px, 3.2vw, 42px);
+      font-weight: 700;
+      letter-spacing: -.035em;
+      line-height: 1.15;
     }
 
     .intro-note {
       max-width: 290px;
       margin: 0 0 3px;
-      color: var(--muted);
-      font-size: 13px;
+      padding: 10px 15px;
+      color: #416b5c;
+      background: #e4f1e7;
+      border: 1px solid #d3e8d8;
+      border-radius: 12px;
+      font-size: 12px;
       line-height: 1.5;
     }
 
     .workspace {
       display: grid;
       grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-      gap: 28px;
-      padding-top: 23px;
+      gap: 22px;
+      padding-top: 24px;
     }
 
-    .pane { min-width: 0; }
+    .pane {
+      min-width: 0;
+      padding: 22px;
+      background: var(--white);
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      box-shadow: 0 10px 32px #244e3e0a;
+    }
 
     .pane-head {
       min-height: 41px;
@@ -158,13 +166,13 @@
     }
 
     .step {
-      width: 24px;
-      height: 24px;
+      width: 30px;
+      height: 30px;
       display: inline-grid;
       place-items: center;
       color: var(--forest);
       background: var(--lime);
-      border-radius: 50%;
+      border-radius: 10px;
       font-size: 11px;
     }
 
@@ -191,13 +199,13 @@
 
     .metadata-fields input {
       width: 100%;
-      min-height: 36px;
-      padding: 0 10px;
+      min-height: 42px;
+      padding: 0 12px;
       color: var(--ink);
       background: var(--white);
       border: 1px solid var(--line);
-      border-radius: 4px;
-      font: 12px var(--mono);
+      border-radius: 9px;
+      font: 13px var(--sans);
     }
 
     .metadata-fields input:focus-visible {
@@ -208,7 +216,7 @@
     .editor-wrap {
       position: relative;
       border: 1px solid var(--line);
-      border-radius: 5px;
+      border-radius: 12px;
       background: var(--white);
       transition: border-color .18s, box-shadow .18s;
     }
@@ -248,7 +256,7 @@
       color: #e8eee8;
       background: #202c29;
       border: 1px solid #202c29;
-      border-radius: 5px;
+      border-radius: 12px;
       font-family: var(--mono);
       font-size: 12px;
       line-height: 1.8;
@@ -275,14 +283,14 @@
     .actions-end { justify-content: flex-end; }
 
     .button {
-      min-height: 38px;
-      padding: 0 13px;
+      min-height: 40px;
+      padding: 0 15px;
       color: var(--forest);
       background: transparent;
-      border: 1px solid #aeb9ae;
-      border-radius: 4px;
+      border: 1px solid #cfddd3;
+      border-radius: 10px;
       cursor: pointer;
-      font-size: 12px;
+      font-size: 13px;
       font-weight: 650;
       transition: background-color .15s, border-color .15s, transform .15s;
     }
@@ -300,6 +308,7 @@
       color: #f8f8ed;
       background: var(--forest);
       border-color: var(--forest);
+      box-shadow: 0 4px 12px #143e3724;
     }
 
     .button-primary:hover:not(:disabled) {
@@ -333,7 +342,8 @@
       justify-content: space-between;
       gap: 16px;
       padding-top: 17px;
-      border-top: 1px solid #c7cec4;
+      margin-top: 30px;
+      border-top: 1px solid var(--line);
       color: var(--muted);
       font-size: 11px;
     }
@@ -341,25 +351,76 @@
     .footer strong { color: #43544c; font-weight: 650; }
 
     [hidden] { display: none !important; }
-    .context-band { padding: 20px 0; border-bottom: 1px solid var(--line); }
-    .context-band p { margin: 0 0 10px; font-size: 14px; line-height: 1.6; }
-    .context-band h2 { font-size: 16px; margin: 0 0 12px; }
-    .context-row { display: flex; gap: 20px; flex-wrap: wrap; align-items: center; margin-bottom: 14px; }
-    .context-row label { font-size: 13px; }
+    .context-band {
+      padding: 24px 26px;
+      background: var(--white);
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      box-shadow: 0 10px 32px #244e3e0a;
+    }
+    .context-band p { margin: 0 0 16px; color: var(--muted); font-size: 14px; line-height: 1.6; }
+    .context-band h2 { color: var(--forest); font-size: 18px; margin: 0 0 10px; }
+    .context-row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; margin-bottom: 16px; }
+    .context-row label {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 9px 12px;
+      color: var(--ink);
+      background: #f5f9f5;
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    .context-row input { margin: 0; accent-color: var(--forest-light); }
     .context-fields { max-width: 700px; }
-    .context-fields input, .chat-controls select { font: 14px var(--sans); }
-    .view-tabs { display: flex; gap: 0; margin-top: 20px; border-bottom: 1px solid var(--line); }
-    .view-tabs button { border: 0; border-bottom: 3px solid transparent; border-radius: 0; padding: 12px 18px; }
-    .view-tabs button[aria-selected="true"] { border-bottom-color: var(--forest); background: var(--soft-green); }
-    .chat-controls { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; padding: 18px 0; font-size: 13px; }
-    .chat-controls select { max-width: 100%; min-height: 36px; border: 1px solid var(--line); background: var(--white); padding: 5px 10px; border-radius: 4px; }
-    .chat-log { min-height: 220px; max-height: 480px; overflow: auto; border-top: 1px solid var(--line); }
-    .chat-message { padding: 15px 0; border-bottom: 1px solid var(--line); }
+    .context-fields input, .chat-controls select, .chat-controls input[type="search"] { font: 14px var(--sans); }
+    .view-tabs { display: flex; gap: 5px; width: fit-content; max-width: 100%; margin-top: 26px; padding: 5px; background: #e3eee6; border-radius: 13px; }
+    .view-tabs button { border: 0; border-radius: 9px; padding: 10px 20px; color: var(--muted); }
+    .view-tabs button[aria-selected="true"] { color: var(--forest); background: var(--white); box-shadow: 0 2px 8px #244e3e18; }
+    .chat-controls { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 0 0 16px; color: var(--muted); font-size: 13px; }
+    .chat-controls label { color: var(--forest); font-weight: 650; }
+    .chat-controls select, .chat-controls input[type="search"] { max-width: 100%; min-height: 40px; border: 1px solid var(--line); background: #f8fbf8; padding: 5px 12px; border-radius: 9px; color: var(--ink); }
+    .chat-controls select:focus-visible, .chat-controls input[type="search"]:focus-visible { outline: 3px solid #28574d40; outline-offset: 2px; }
+    #assistant-view { margin-top: 24px; padding: 24px; background: var(--white); border: 1px solid var(--line); border-radius: 18px; box-shadow: 0 10px 32px #244e3e0a; }
+    #provider-notice { margin: 0 0 16px; padding: 10px 14px; background: #f3f8f3; border-radius: 9px; line-height: 1.5; }
+    .chat-log { min-height: 220px; max-height: 480px; overflow: auto; padding: 16px; background: #f7faf7; border: 1px solid var(--line); border-radius: 12px; }
+    .chat-log:empty::before { content: "Tu conversación con AFU aparecerá aquí."; display: block; padding: 74px 12px; text-align: center; color: var(--muted); font-size: 14px; }
+    .chat-message { max-width: 88%; margin-bottom: 12px; padding: 15px 17px; background: var(--white); border: 1px solid var(--line); border-radius: 14px 14px 14px 4px; }
     .chat-message strong { display: block; font-size: 12px; color: var(--forest); margin-bottom: 6px; }
     .chat-message p { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; margin: 0; font-size: 14px; }
-    .chat-message[data-role="user"] { border-left: 3px solid var(--lime); padding-left: 14px; }
-    #chat-input { min-height: 110px; resize: vertical; }
+    .chat-message[data-role="user"] { margin-left: auto; background: #e8f4e9; border-color: #d7ead8; border-radius: 14px 14px 4px 14px; }
+    #chat-form > label { display: block; margin: 18px 0 8px; color: var(--forest); font-size: 13px; font-weight: 650; }
+    #chat-input { min-height: 110px; resize: vertical; font-family: var(--sans); font-size: 14px; }
     .chat-actions { justify-content: space-between; }
+    #boards-view { margin-top: 24px; }
+    .boards-table-wrap { overflow-x: auto; }
+    .boards-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    .boards-table th, .boards-table td { padding: 12px; text-align: left; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+    .boards-table th { color: var(--forest); }
+    .boards-table a { color: var(--forest); }
+    .boards-presentation { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+    .boards-presentation button[aria-pressed="true"] { background: var(--forest); color: var(--white); }
+    .boards-kanban { display: flex; gap: 16px; overflow-x: auto; padding-bottom: 12px; }
+    .boards-column { flex: 0 0 270px; padding: 14px; background: #f3f8f3; border: 1px solid var(--line); border-radius: 12px; }
+    .boards-column h3 { margin: 0 0 14px; color: var(--forest); font-size: 16px; overflow-wrap: anywhere; }
+    .boards-card { margin-bottom: 12px; padding: 14px; background: var(--white); border: 1px solid var(--line); border-radius: 10px; overflow-wrap: anywhere; }
+    .boards-card:last-child { margin-bottom: 0; }
+    .boards-card h4 { margin: 0 0 12px; font-size: 14px; }
+    .boards-card p { margin: 0 0 12px; font-size: 13px; }
+    .boards-card-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 13px; }
+    .boards-card-actions a { color: var(--forest); }
+    #boards-detail { width: min(760px, 90vw); max-height: 85vh; overflow: auto; border: 1px solid var(--line); border-radius: 16px; padding: 24px; color: var(--ink); }
+    #boards-detail::backdrop { background: #152f2866; }
+    .boards-detail-text { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; }
+    #boards-edit-assignee { font: 14px var(--sans); max-width: 100%; min-height: 40px; padding: 5px 12px; border: 1px solid var(--line); border-radius: 9px; background: #f8fbf8; color: var(--ink); }
+    #boards-edit-assignee:focus-visible { outline: 3px solid #28574d40; outline-offset: 2px; }
+    .boards-story-fields { display: grid; gap: 8px; margin-bottom: 18px; }
+    .boards-story-fields label { color: var(--forest); font-size: 14px; font-weight: 650; }
+    #boards-edit-title { width: 100%; min-height: 40px; padding: 8px 12px; font: 14px var(--sans); border: 1px solid var(--line); border-radius: 9px; }
+    #boards-edit-description { min-height: 180px; font: 14px var(--sans); resize: vertical; }
+    #boards-edit-title:focus-visible { outline: 3px solid #28574d40; outline-offset: 2px; }
 
     @media (max-width: 760px) {
       .topbar { padding: 0 4vw; }
@@ -369,6 +430,9 @@
       h1 { font-size: 30px; }
       .workspace { grid-template-columns: minmax(0, 1fr); gap: 27px; }
       textarea, .output-wrap { min-height: 320px; }
+      .context-band, #assistant-view, .pane { padding: 18px; }
+      .metadata-fields { grid-template-columns: minmax(0, 1fr); }
+      .chat-message { max-width: 100%; }
       .footer { flex-direction: column; gap: 6px; }
     }
 
@@ -389,7 +453,7 @@
         <p class="eyebrow">Análisis funcional</p>
         <h1 id="page-title">Analista Funcional Unificado</h1>
       </div>
-      <p class="intro-note">Wemox · Borradores para revisión humana</p>
+      <p class="intro-note">Wemox</p>
     </section>
 
     <section class="context-band" aria-labelledby="context-heading">
@@ -422,21 +486,18 @@
     <div class="view-tabs" role="tablist" aria-label="Vistas de AFU">
       <button class="button" role="tab" id="assistant-tab" aria-controls="assistant-view" aria-selected="true">Asistente</button>
       <button class="button" role="tab" id="converter-tab" aria-controls="converter-view" aria-selected="false">Conversor</button>
+      <button class="button" role="tab" id="boards-tab" aria-controls="boards-view" aria-selected="false">Azure Boards</button>
     </div>
 
     <section id="assistant-view" role="tabpanel" aria-labelledby="assistant-tab">
       <div class="chat-controls">
-        <label for="ai-provider">Proveedor</label>
-        <select id="ai-provider">
-          <option value="copilot" selected>GitHub Copilot</option>
-          <option value="ollama">Ollama local</option>
-        </select>
+        <span>Proveedor: <strong>GitHub Copilot</strong></span>
         <label for="ai-model">Modelo</label>
         <select id="ai-model" disabled><option>Sin modelos disponibles</option></select>
         <button class="button" id="refresh-models" type="button">Actualizar modelos</button>
         <span id="ai-status" role="status">Comprobando GitHub Copilot…</span>
       </div>
-      <p class="message" id="provider-notice">GitHub Copilot procesa el texto en el servicio de Copilot según la política aprobada. Ollama procesa el texto localmente.</p>
+      <p class="message" id="provider-notice">GitHub Copilot procesa el texto en el servicio de Copilot según la política aprobada.</p>
       <div class="chat-log" id="chat-log" role="log" aria-label="Conversación con AFU" aria-live="polite"></div>
       <form id="chat-form">
         <label for="chat-input">Consulta del analista</label>
@@ -488,6 +549,85 @@
         </div>
         <p class="message" id="result-message" aria-live="polite"></p>
       </div>
+    </section>
+
+    <section id="boards-view" role="tabpanel" aria-labelledby="boards-tab" class="pane" hidden>
+      <div class="pane-head">
+        <h2 class="pane-title">Historias de Azure Boards</h2>
+        <button class="button" id="refresh-boards" type="button">Actualizar historias</button>
+      </div>
+      <p class="message" id="boards-destination">El destino se obtiene de la configuración del servidor, no del contexto del chat.</p>
+      <div class="chat-controls" aria-label="Filtros de historias">
+        <label for="boards-search">Título o ID</label>
+        <input id="boards-search" type="search" maxlength="200" autocomplete="off" placeholder="Parte del título o #78725" aria-describedby="boards-search-help" disabled>
+        <label for="boards-state">Estado</label>
+        <select id="boards-state" disabled><option value="">Todos los estados</option></select>
+        <label for="boards-priority">Prioridad</label>
+        <select id="boards-priority" disabled>
+          <option value="">Todas las prioridades</option>
+          <option value="1">P1</option>
+          <option value="2">P2</option>
+          <option value="3">P3</option>
+          <option value="4">P4</option>
+          <option value="none">Sin prioridad</option>
+        </select>
+      </div>
+      <p class="message" id="boards-search-help">Buscá parte del título (sin distinguir mayúsculas ni acentos) o el ID completo, con o sin #. La búsqueda y los filtros se aplican solo a las historias cargadas, hasta 100 recientes; no buscan en todo el backlog.</p>
+      <div class="boards-presentation" role="group" aria-label="Presentación de historias">
+        <button class="button" id="boards-list-button" type="button" aria-pressed="true" disabled>Lista</button>
+        <button class="button" id="boards-kanban-button" type="button" aria-pressed="false" disabled>Tablero</button>
+      </div>
+      <p class="message" id="boards-status" role="status" aria-live="polite">Abrí esta pestaña para consultar las historias.</p>
+      <div class="boards-table-wrap">
+        <table class="boards-table" id="boards-table" hidden>
+          <caption>Historias consultadas en Azure DevOps (solo lectura)</caption>
+          <thead><tr><th scope="col">ID</th><th scope="col">Título</th><th scope="col">Estado</th><th scope="col">Prioridad</th><th scope="col">Responsable</th><th scope="col">Acciones</th></tr></thead>
+          <tbody id="boards-items"></tbody>
+        </table>
+      </div>
+      <div class="boards-kanban" id="boards-kanban" role="region" aria-label="Tablero de historias por estado" tabindex="0" hidden></div>
+      <p class="message" id="boards-kanban-notice" hidden>El tablero muestra solo las historias que coinciden con la búsqueda y los filtros. Para cambiar estado, prioridad o responsable, usá Ver detalle; no se arrastran tarjetas.</p>
+      <dialog id="boards-detail" aria-labelledby="boards-detail-title">
+        <div class="pane-head">
+          <h2 class="pane-title" id="boards-detail-title">Detalle de historia</h2>
+          <button class="button" id="close-boards-detail" type="button" autofocus>Cerrar detalle</button>
+        </div>
+        <p class="message" id="boards-detail-status" role="status" aria-live="polite"></p>
+        <div id="boards-detail-content" hidden>
+          <p id="boards-detail-meta"></p>
+          <form id="boards-edit-form">
+            <div class="boards-story-fields">
+              <label for="boards-edit-title">Título de la historia</label>
+              <input id="boards-edit-title" type="text" maxlength="255" required disabled>
+              <label for="boards-edit-description">Descripción de la historia</label>
+              <textarea id="boards-edit-description" aria-describedby="boards-description-help" disabled></textarea>
+              <p class="message" id="boards-description-help">La descripción se edita como texto con saltos de línea. Si la modificás, reemplaza el formato enriquecido original. Si no la cambiás, se conserva el HTML de Azure. Dejarla vacía borra su contenido, previa confirmación.</p>
+            </div>
+            <div class="chat-controls">
+              <label for="boards-edit-state">Nuevo estado</label>
+              <select id="boards-edit-state" disabled></select>
+              <label for="boards-edit-priority">Nueva prioridad</label>
+              <select id="boards-edit-priority" disabled>
+                <option value="1">P1</option><option value="2">P2</option>
+                <option value="3">P3</option><option value="4">P4</option>
+                <option value="none">Sin prioridad</option>
+              </select>
+              <label for="boards-edit-assignee">Correo del responsable</label>
+              <input id="boards-edit-assignee" type="email" maxlength="254" autocomplete="off" placeholder="usuario@empresa.com" aria-describedby="boards-assignee-help" disabled>
+              <button class="button button-primary" id="boards-save" type="submit" disabled>Guardar cambios</button>
+              <button class="button" id="boards-reload-detail" type="button">Recargar detalle</button>
+            </div>
+            <p class="message" id="boards-assignee-help">Ingresá el correo de una cuenta válida en Azure DevOps. Dejá vacío para quitar el responsable. No se consulta el directorio de usuarios.</p>
+            <p class="message" id="boards-edit-status" role="status" aria-live="polite"></p>
+          </form>
+          <h3>Descripción</h3>
+          <div class="boards-detail-text" id="boards-detail-description"></div>
+          <h3>Criterios de aceptación</h3>
+          <div class="boards-detail-text" id="boards-detail-criteria"></div>
+          <p><a id="boards-detail-link" target="_blank" rel="noopener noreferrer">Abrir en Azure DevOps</a></p>
+          <p class="message">Los criterios de aceptación son de solo lectura. Los cambios requieren confirmación antes de guardar en Azure.</p>
+        </div>
+      </dialog>
     </section>
 
     <footer class="footer">

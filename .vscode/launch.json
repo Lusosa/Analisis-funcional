@@ -9,8 +9,9 @@
             "type": "chrome",
             "request": "launch",
             "name": "Iniciar Chrome para localhost",
-            "url": "http://localhost:8080",
-            "webRoot": "${workspaceFolder}"
+            "url": "http://127.0.0.1:4173",
+            "webRoot": "${workspaceFolder}\\my-project",
+            "preLaunchTask": "Iniciar servidor AFU"
         }
     ]
 }

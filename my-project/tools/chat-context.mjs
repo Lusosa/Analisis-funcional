@@ -1,8 +1,5 @@
 import { readFile } from 'node:fs/promises';
 
-const ollamaUrl = 'http://127.0.0.1:11434';
-export const defaultModel = 'qwen2.5:0.5b';
-
 function policySection(markdown, title) {
   markdown = markdown.replace(/\r\n/g, '\n');
   const heading = `## ${title}`;
@@ -57,52 +54,4 @@ export async function buildSystemPrompt(context) {
     JSON.stringify(context),
     bancor ? `Contexto autorizado de Bancor:\n${bancor}` : 'No se ha cargado documentación particular de ningún cliente.',
   ].join('\n\n');
-}
-
-export async function getModels(fetcher = fetch, signal) {
-  const timeout = AbortSignal.timeout(15000);
-  const response = await fetcher(`${ollamaUrl}/api/tags`, { signal: signal ? AbortSignal.any([signal, timeout]) : timeout });
-  if (!response.ok) throw new Error('Ollama no respondió correctamente.');
-  const result = await response.json();
-  return (result.models ?? []).map((model) => model.name).filter((name) => typeof name === 'string');
-}
-
-export async function chat(payload, fetcher = fetch, signal) {
-  const context = validateChat(payload);
-  const models = await getModels(fetcher, signal);
-  const model = payload.model || defaultModel;
-  if (typeof model !== 'string' || !models.includes(model)) {
-    throw new Error('El modelo seleccionado no está descargado en Ollama.');
-  }
-  const system = await buildSystemPrompt(context);
-  const generationSignal = signal
-    ? AbortSignal.any([signal, AbortSignal.timeout(90000)])
-    : AbortSignal.timeout(90000);
-  const history = [];
-  let historySize = 0;
-  for (const message of [...payload.messages].reverse()) {
-    if (historySize + message.content.length > 12000) break;
-    history.unshift(message);
-    historySize += message.content.length;
-  }
-  if (!history.length) throw new Error('El mensaje es demasiado largo para este modelo local. Dividilo en partes de hasta 12000 caracteres.');
-  const shortResponse = /respuesta (?:corta|breve)|preguntas breves|solo tres preguntas/i.test(payload.messages.at(-1).content);
-  const response = await fetcher(`${ollamaUrl}/api/chat`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    signal: generationSignal,
-    body: JSON.stringify({
-      model,
-      stream: false,
-      messages: [{ role: 'system', content: system }, ...history],
-      options: { temperature: 0.2, num_ctx: 4096, num_predict: shortResponse ? 160 : 600 },
-      keep_alive: '30s',
-    }),
-  });
-  if (!response.ok) throw new Error('Ollama rechazó la generación. Revisá el modelo y la memoria disponible.');
-  const result = await response.json();
-  if (typeof result.message?.content !== 'string' || !result.message.content.trim()) {
-    throw new Error('El modelo devolvió una respuesta vacía.');
-  }
-  return { content: result.message.content, model };
 }

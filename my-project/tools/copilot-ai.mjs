@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { homedir, tmpdir } from 'node:os';
-import { buildSystemPrompt, validateChat } from './local-ai.mjs';
+import { buildSystemPrompt, validateChat } from './chat-context.mjs';
 
 const runtimeEnvironmentKeys = new Set([
   'APPDATA', 'COMSPEC', 'HOMEDRIVE', 'HOMEPATH', 'LOCALAPPDATA',

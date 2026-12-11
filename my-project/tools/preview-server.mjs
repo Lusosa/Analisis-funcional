@@ -7,11 +7,12 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { inflateRawSync } from 'node:zlib';
 import { convert } from './to-ado.mjs';
-import { chat, defaultModel, getModels, validateChat } from './local-ai.mjs';
+import { validateChat } from './chat-context.mjs';
 import { copilotChat, getCopilotStatus } from './copilot-ai.mjs';
+import { getAzureWorkItem, getAzureWorkItemStates, listAzureWorkItems, toAdoHtml, updateAzureWorkItem } from './azure-boards.mjs';
 
 const projectDirectory = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const host = '127.0.0.1';
+const host = process.env.HOST || '127.0.0.1';
 const port = Number(process.env.PORT) || 4173;
 const maxBodyBytes = 10_000_000;
 const adoOrganization = process.env.AZDO_ORG || 'CEDIConsulting';
@@ -281,14 +282,6 @@ function tabularToMarkdown(rows) {
   return markdownLines.join('\n') + '\n';
 }
 
-function toAdoHtml(text) {
-  const escaped = text
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;');
-  return `<pre>${escaped}</pre>`;
-}
-
 const server = createServer(async (request, response) => {
   const url = new URL(request.url, `http://${host}:${port}`);
 
@@ -298,14 +291,38 @@ const server = createServer(async (request, response) => {
       return;
     }
 
-    if (request.method === 'GET' && url.pathname === '/api/ai/status') {
+    if ((request.method === 'GET' && (url.pathname === '/api/ado/work-items'
+      || url.pathname === '/api/ado/work-item-states'
+      || url.pathname.startsWith('/api/ado/work-items/')))
+      || (request.method === 'PATCH' && url.pathname.startsWith('/api/ado/work-items/'))) {
+      if (!/^127\.0\.0\.1:\d+$/.test(request.headers.host ?? '')
+        || (request.headers.origin && request.headers.origin !== `http://${request.headers.host}`)
+        || request.headers['sec-fetch-site'] === 'cross-site'
+        || (request.method === 'PATCH' && (request.headers.origin !== `http://${request.headers.host}`
+          || !request.headers['content-type']?.startsWith('application/json')))) {
+        send(response, 403, 'application/json; charset=utf-8', JSON.stringify({ error: 'Solicitud local no autorizada.' }));
+        return;
+      }
       try {
-        send(response, 200, 'application/json; charset=utf-8', JSON.stringify({
-          available: true, models: await getModels(), defaultModel,
-        }));
-      } catch {
-        send(response, 200, 'application/json; charset=utf-8', JSON.stringify({
-          available: false, models: [], defaultModel,
+        const config = {
+          organization: adoOrganization,
+          project: adoProject,
+          workItemType: adoWorkItemType,
+          pat: process.env.AZDO_PAT,
+        };
+        const id = Number(url.pathname.slice('/api/ado/work-items/'.length));
+        const listing = request.method === 'PATCH'
+          ? await updateAzureWorkItem(config, id, JSON.parse(await readRequestBody(request)))
+          : url.pathname === '/api/ado/work-item-states'
+            ? { states: await getAzureWorkItemStates(config) }
+            : url.pathname === '/api/ado/work-items'
+              ? await listAzureWorkItems(config)
+              : await getAzureWorkItem(config, id);
+        send(response, 200, 'application/json; charset=utf-8', JSON.stringify(listing));
+      } catch (error) {
+        send(response, error.statusCode ?? (error instanceof SyntaxError ? 400 : 502), 'application/json; charset=utf-8', JSON.stringify({
+          error: error instanceof SyntaxError ? 'El cuerpo debe ser JSON válido.'
+            : error.statusCode ? error.message : 'No se pudo procesar la solicitud a Azure DevOps.',
         }));
       }
       return;
@@ -412,49 +429,6 @@ const server = createServer(async (request, response) => {
             ? error.message
             : 'No se pudo generar la respuesta con Copilot. Revisá la autenticación del CLI y la disponibilidad de tu plan.',
         }));
-      } finally {
-        response.removeListener('close', onClose);
-        generatingAnswer = false;
-      }
-      return;
-    }
-
-    if (request.method === 'POST' && url.pathname === '/api/ai/chat') {
-      const expectedOrigin = `http://${request.headers.host}`;
-      if (!/^127\.0\.0\.1:\d+$/.test(request.headers.host ?? '')
-        || request.headers.origin !== expectedOrigin
-        || !request.headers['content-type']?.startsWith('application/json')) {
-        send(response, 403, 'application/json; charset=utf-8', JSON.stringify({ error: 'Solicitud local no autorizada.' }));
-        return;
-      }
-      const payload = JSON.parse(await readRequestBody(request));
-      try {
-        validateChat(payload);
-      } catch (error) {
-        send(response, 400, 'application/json; charset=utf-8', JSON.stringify({ error: error.message }));
-        return;
-      }
-      if (generatingAnswer) {
-        send(response, 429, 'application/json; charset=utf-8', JSON.stringify({
-          error: 'Hay otra respuesta en generación. Volvé a intentar cuando termine.',
-        }));
-        return;
-      }
-      generatingAnswer = true;
-      const controller = new AbortController();
-      const onClose = () => {
-        if (!response.writableEnded) controller.abort();
-      };
-      response.once('close', onClose);
-      try {
-        const answer = await chat(payload, fetch, controller.signal);
-        if (!response.destroyed) send(response, 200, 'application/json; charset=utf-8', JSON.stringify(answer));
-      } catch {
-        if (!response.destroyed) {
-          send(response, 503, 'application/json; charset=utf-8', JSON.stringify({
-            error: 'No se pudo generar la respuesta en el tiempo disponible. Verificá Ollama y la memoria libre. Probá con una consulta más breve; el límite de generación es de 90 segundos.',
-          }));
-        }
       } finally {
         response.removeListener('close', onClose);
         generatingAnswer = false;

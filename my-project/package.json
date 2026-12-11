@@ -1,4 +1,7 @@
 {
+  "scripts": {
+    "start": "node tools/preview-server.mjs"
+  },
   "dependencies": {
     "@agentclientprotocol/sdk": "^2.8.0",
     "@github/copilot-sdk": "^1.0.34",
