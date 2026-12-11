@@ -10,15 +10,48 @@ import { convert } from './to-ado.mjs';
 import { validateChat } from './chat-context.mjs';
 import { copilotChat, getCopilotStatus } from './copilot-ai.mjs';
 import { getAzureWorkItem, getAzureWorkItemStates, listAzureWorkItems, toAdoHtml, updateAzureWorkItem } from './azure-boards.mjs';
+import { createHash, timingSafeEqual } from 'node:crypto';
 
 const projectDirectory = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const host = process.env.HOST || '127.0.0.1';
 const port = Number(process.env.PORT) || 4173;
+const requireAuth =
+  process.env.NODE_ENV === 'production' ||
+  host !== '127.0.0.1';
+
+const authUser = process.env.AFU_USER;
+const authPassword = process.env.AFU_PASSWORD;
 const maxBodyBytes = 10_000_000;
 const adoOrganization = process.env.AZDO_ORG || 'CEDIConsulting';
 const adoProject = process.env.AZDO_PROJECT || 'Pruebas Github';
 const adoWorkItemType = process.env.AZDO_WORK_ITEM_TYPE || 'Product Backlog Item';
 let generatingAnswer = false;
+
+function isAuthorized(request) {
+  if (!requireAuth) return true;
+
+  if (!authUser || !authPassword) return false;
+
+  const authorization = request.headers.authorization;
+
+  if (!authorization?.startsWith('Basic ')) {
+    return false;
+  }
+
+  const expected = Buffer.from(
+    `${authUser}:${authPassword}`
+  ).toString('base64');
+
+  const receivedHash = createHash('sha256')
+    .update(authorization.slice(6))
+    .digest();
+
+  const expectedHash = createHash('sha256')
+    .update(expected)
+    .digest();
+
+  return timingSafeEqual(receivedHash, expectedHash);
+}
 
 function send(response, status, contentType, body) {
   response.writeHead(status, {
@@ -283,6 +316,16 @@ function tabularToMarkdown(rows) {
 }
 
 const server = createServer(async (request, response) => {
+  if (!isAuthorized(request)) {
+  response.writeHead(401, {
+    'WWW-Authenticate': 'Basic realm="AFU", charset="UTF-8"',
+    'Content-Type': 'text/plain; charset=utf-8',
+    'Cache-Control': 'no-store'
+  });
+
+  response.end('Acceso no autorizado.');
+  return;
+}
   const url = new URL(request.url, `http://${host}:${port}`);
 
   try {
