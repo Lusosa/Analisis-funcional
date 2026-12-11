@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
@@ -8,7 +9,9 @@ const runtimeEnvironmentKeys = new Set([
   'APPDATA', 'COMSPEC', 'HOMEDRIVE', 'HOMEPATH', 'LOCALAPPDATA',
   'PATH', 'PATHEXT', 'PROGRAMFILES', 'PROGRAMFILES(X86)', 'SYSTEMROOT', 'TEMP',
   'TMP', 'USERPROFILE', 'WINDIR',
+  'HOME', 'LANG', 'TMPDIR',
 ]);
+
 
 export function copilotRuntimeEnvironment(source = process.env) {
   return Object.fromEntries(
@@ -17,8 +20,22 @@ export function copilotRuntimeEnvironment(source = process.env) {
 }
 
 function resolveCliPath() {
-  const exact = join(process.env.LOCALAPPDATA ?? join(homedir(), 'AppData', 'Local'), 'GitHubCopilotCLI', 'copilot.exe');
-  return existsSync(exact) ? exact : 'copilot';
+  if (process.platform === 'win32') {
+    const exact = join(
+      process.env.LOCALAPPDATA ??
+      join(homedir(), 'AppData', 'Local'),
+      'GitHubCopilotCLI',
+      'copilot.exe'
+    );
+
+    return existsSync(exact) ? exact : 'copilot';
+  }
+
+  const localCli = fileURLToPath(
+    new URL('../node_modules/.bin/copilot', import.meta.url)
+  );
+
+  return existsSync(localCli) ? localCli : 'copilot';
 }
 
 function runCli(prompt, signal, timeout = 90000) {

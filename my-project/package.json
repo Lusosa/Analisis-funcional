@@ -4,6 +4,7 @@
   },
   "dependencies": {
     "@agentclientprotocol/sdk": "^2.8.0",
+    "@github/copilot": "1.0.124",
     "@github/copilot-sdk": "^1.0.34",
     "xlsx": "^0.18.5"
   }
